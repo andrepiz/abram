@@ -220,11 +220,11 @@ classdef scene < abram.CRenderInput
         end
 
         function val = get.dir_body2cam_IAU(obj)
-            val = obj.pos_body2cam_IAU./obj.d_body2cam;
+            val = vecnormalize(obj.pos_body2cam_IAU);
         end
 
         function val = get.dir_body2light_IAU(obj)
-            val = obj.pos_body2light_IAU./obj.d_body2light;
+            val = vecnormalize(obj.pos_body2light_IAU);
         end
 
         function val = get.sph_body2cam_IAU(obj)
@@ -237,16 +237,43 @@ classdef scene < abram.CRenderInput
 
         %% SETTERS
         function obj = set.phase_angle(obj, val)
-            % Wrap
-            obj.phase_angle = wrapToPi(val);
+            obj.phase_angle = wrapToPi(val);             % Wrap
+            isCalled = check_inside_call_by({'scene.scene','scene.set.pos_body2cam_IAU','scene.set.pos_body2light_IAU'});
+            if ~isCalled
+                % If user external input, modify the position of camera and light in IAU 
+                dir_body2cam_IAU_new = obj.dcm_CSF2IAU*obj.dir_body2cam_CSF;
+                obj.pos_body2cam_IAU = obj.d_body2cam*dir_body2cam_IAU_new;
+                dir_body2light_IAU_new = obj.dcm_CSF2IAU*obj.dir_body2light_CSF;
+                obj.pos_body2light_IAU = obj.d_body2light*dir_body2light_IAU_new;
+            end
         end
-        
+   
+        function obj = set.d_body2cam(obj, val)
+            obj.d_body2cam = val;
+            isCalled = check_inside_call_by({'scene.scene','scene.set.pos_body2cam_IAU'});
+            if ~isCalled
+                % If user external input, modify the position of camera in IAU 
+                obj.pos_body2cam_IAU = obj.d_body2cam*obj.dir_body2cam_IAU;
+            end
+        end
+                
+        function obj = set.d_body2light(obj, val)
+            obj.d_body2light = val;
+            isCalled = check_inside_call_by({'scene.scene','scene.set.pos_body2light_IAU'});
+            if ~isCalled
+                % If user external input, modify the position of light in IAU 
+                obj.pos_body2light_IAU = obj.d_body2light*obj.dir_body2light_IAU;
+            end
+        end
+
         function obj = set.pos_body2light_IAU(obj, val)
             % Set new light
             obj.pos_body2light_IAU = val;
             obj.d_body2light = norm(val);
-            if ~isempty(obj.dir_body2cam_IAU)
-                % Set phase angle and CSF frame 
+            isCalled = check_inside_call_by({'scene.set.phase_angle','scene.set.d_body2light'});
+            if ~isCalled & ~isempty(obj.dir_body2cam_IAU)
+                % Modify phase angle and CSF frame if it was externally
+                % modified by the user
                 [obj.phase_angle, q_IAU2CSF] = dir2phase(val/norm(val), obj.dir_body2cam_IAU);
                 obj.rpy_CSF2IAU = quat_to_euler(quat_conj(q_IAU2CSF));
             end
@@ -256,8 +283,10 @@ classdef scene < abram.CRenderInput
             % Set new camera
             obj.pos_body2cam_IAU = val;
             obj.d_body2cam = norm(val);
-            if ~isempty(obj.dir_body2light_IAU)
-                % Set phase angle and CSF frame 
+            isCalled = check_inside_call_by({'scene.set.phase_angle','scene.set.d_body2cam'});
+            if ~isCalled & ~isempty(obj.dir_body2light_IAU)
+                % Modify phase angle and CSF frame if it was externally
+                % modified by the user
                 [obj.phase_angle, q_IAU2CSF] = dir2phase(obj.dir_body2light_IAU, val/norm(val));
                 obj.rpy_CSF2IAU = quat_to_euler(quat_conj(q_IAU2CSF));
             end
@@ -276,29 +305,31 @@ classdef scene < abram.CRenderInput
         
         %% UTILS
         function obj = point_camera(obj, lon, lat)
-            % Point camera such to have the target at the boresight and north
-            % pole at the top of the image.
-            dirCami_IAU = cart_coord([1; lon; lat]);
-            zCami_IAU = -dirCami_IAU;
+            % Point camera such to have a specific longitude/latitude coordinate
+            % at the boresight of the camera and the north pole at the top of the image.
+
+            % Create ideal camera orientation
+            zCami_IAU = -cart_coord([1; lon; lat]);
             northPole_IAU = [0; 0; 1];
             xCami_IAU = cross(zCami_IAU, northPole_IAU);
             xCami_IAU = xCami_IAU/norm(xCami_IAU);
             yCami_IAU = cross(zCami_IAU, xCami_IAU);
             yCami_IAU = yCami_IAU/norm(yCami_IAU);
-            % Phase angle and CSF2IAU must be set because we can't set
-            % q_IAU2CAM otherwise
-            [obj.phase_angle, q_IAU2CSF] = dir2phase(obj.dir_body2light_IAU, dirCami_IAU);
-            obj.rpy_CSF2IAU = quat_to_euler(quat_conj(q_IAU2CSF));
-            obj.q_IAU2CAM = dcm_to_quat([xCami_IAU, yCami_IAU, zCami_IAU]');
+            dcm_CAMI2IAU = [xCami_IAU, yCami_IAU, zCami_IAU];
+            % Change camera position (plus phase angle and CSF frame inside the set method)
+            obj.pos_body2cam_IAU = cart_coord([obj.d_body2cam; lon; lat]);
+            % Set camera orientation to old ideal camera orientation
+            obj.q_IAU2CAM = dcm_to_quat(dcm_CAMI2IAU');
         end
 
         function obj = point_light(obj, lon, lat)
             % Point light to a specific longitude/latitude coordinate.
+
+            % Save ideal camera orientation
             dcm_CAMI2IAU = obj.dcm_CAM2IAU*obj.dcm_CAMI2CAM;
-            dirLight_IAU = cart_coord([1; lon; lat]);
-            [obj.phase_angle, q_IAU2CSF] = dir2phase(dirLight_IAU, obj.dir_body2cam_IAU);
-            obj.rpy_CSF2IAU = quat_to_euler(quat_conj(q_IAU2CSF));
-            % CAMI2IAU must remain the same
+            % Change light position (plus phase angle and CSF frame inside the set method)
+            obj.pos_body2light_IAU = cart_coord([obj.d_body2light; lon; lat]);
+            % Set camera orientation to old ideal camera orientation
             obj.q_IAU2CAM = dcm_to_quat(dcm_CAMI2IAU');
         end
 

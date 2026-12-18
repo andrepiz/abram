@@ -67,6 +67,7 @@ classdef setting < abram.CRenderInput
             culling.ignore_outrange = extract_struct(inputs.setting.culling, 'ignore_outrange', 'auto');
             culling.occlusion_method = extract_struct(inputs.setting.culling, 'occlusion_method', 'raytracing');
             culling.occlusion_algorithm = extract_struct(inputs.setting.culling, 'occlusion_algorithm', 'iterative');
+            culling.occlusion_sampling = extract_struct(inputs.setting.culling, 'occlusion_sampling', 'raymarching');
             culling.occlusion_rays = extract_struct(inputs.setting.culling, 'occlusion_rays', 'auto');
             culling.occlusion_angle = extract_struct(inputs.setting.culling, 'occlusion_angle', 'auto');
             culling.occlusion_accuracy = extract_struct(inputs.setting.culling, 'occlusion_accuracy', 'auto');

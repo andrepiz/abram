@@ -94,7 +94,7 @@ classdef camera < abram.CRenderInput
             % Add missing fields 
             inputs.camera = add_missing_field(inputs.camera, {'quantum_efficiency','transmittance','distortion','noise'});
             inputs.camera.distortion = add_missing_field(inputs.camera.distortion, {'radial','decentering'});
-            inputs.camera.noise = add_missing_field(inputs.camera.noise, {'aberration','blooming','shot','dark','prnu','smearing','readout'});
+            inputs.camera.noise = add_missing_field(inputs.camera.noise, {'psf','aberration','blooming','shot','dark','prnu','smearing','readout'});
 
             % Fix resolution and size pixel sizes
             obj.res_px = extract_struct(inputs.camera,'resolution');
@@ -115,6 +115,12 @@ classdef camera < abram.CRenderInput
             obj.noise.aberration.flag = extract_struct(inputs.camera.noise.aberration, 'flag',false);
             obj.noise.aberration.polychromatic = extract_struct(inputs.camera.noise.aberration, 'polychromatic',false);
             obj.noise.aberration.coefficients = extract_struct(inputs.camera.noise.aberration, 'coefficients', []);
+            obj.noise.psf.flag = extract_struct(inputs.camera.noise.psf, 'flag',false);
+            obj.noise.psf.kernel = extract_struct(inputs.camera.noise.psf, 'kernel',false);
+            obj.noise.psf.spacing = extract_struct(inputs.camera.noise.psf, 'spacing',[]);
+            obj.noise.psf.offset_horizontal = extract_struct(inputs.camera.noise.psf, 'offset_horizontal',[]);
+            obj.noise.psf.offset_vertical = extract_struct(inputs.camera.noise.psf, 'offset_vertical',[]);
+            obj.noise.psf.source = extract_struct(inputs.camera.noise.psf, 'source','zemax');
             obj.noise.blooming.flag = extract_struct(inputs.camera.noise.blooming, 'flag', false);
             obj.noise.blooming.alpha = extract_struct(inputs.camera.noise.blooming, 'alpha', 0.05);
             obj.noise.blooming.beta = extract_struct(inputs.camera.noise.blooming, 'beta', 0.02);
@@ -210,7 +216,7 @@ classdef camera < abram.CRenderInput
         end
         
         function val = get.dnNoiseFloor(obj)
-            val = obj.G_AD*10^(obj.amplification/20)*obj.electronNoiseFloor;
+            val = obj.G_AD*obj.digitalGain*obj.electronNoiseFloor;
         end
 
         function val = get.etaNormalizationFactor(obj)
@@ -230,9 +236,9 @@ classdef camera < abram.CRenderInput
         end
         
         function res = get.DN2Feff(obj)
-            % DN = ecr * tExp * G_AD
-            % --> DN2Feff = (hc) / (Apupil * eta * tExp * G_AD) = ecr2Feff / (tExp * G_AD)
-            res = obj.ecr2Feff/(obj.G_AD*obj.tExp);
+            % DN = ecr * tExp * G_AD * digitalGain
+            % --> DN2Feff = (hc) / (Apupil * eta * tExp * G_AD * digitalGain) = ecr2Feff / (tExp * G_AD)
+            res = obj.ecr2Feff/(obj.tExp*obj.G_AD*obj.digitalGain);
         end
 
         %% SETTERS
@@ -282,7 +288,24 @@ classdef camera < abram.CRenderInput
         %% UTILS
         function obj = set_QE_and_T(obj, QE, T)
             obj.QE = QE;
-            obj.T = T;
+            if ~exist('T', 'var')
+                obj.T = obj.QE;
+                obj.T.values = ones(1, length(obj.T.values));
+            else
+                obj.T = T;
+            end
         end
+
+        function fh = show_QE_and_T(obj)
+            fh = figure('Name','QExT');
+            grid on, hold on
+            plot(obj.QE.lambda_mid*1e9, obj.QE.values*1e2, 'g', 'LineWidth', 3)
+            plot(obj.T.lambda_mid*1e9, obj.T.values*1e2, 'c', 'LineWidth', 3)
+            plot(obj.QExT.lambda_mid*1e9, obj.QExT.values*1e2, 'k', 'LineWidth', 2)
+            legend('QE','T','QE$\cdot$T')
+            xlabel('$\lambda$ [nm]')
+            ylabel('[\%]')
+        end
+
     end
 end

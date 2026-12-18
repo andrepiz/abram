@@ -5,7 +5,7 @@ abram_install();
 filename_yml = 'noise.yml';
 
 %% CALL
-rend = abram.render(filename_yml);
+rend = abram.render(filename_yml, false);
 
 %% APPLICATION OF NOISES
 
@@ -61,8 +61,7 @@ rend.camera.noise.smearing.direction = 'up';
 
 %% RENDERING & VISUALIZATION
 rend = rend.rendering(); 
-
-postpro()
+rend.postpro();
 
 % Visualize in small colorspace
 postpro()
@@ -70,3 +69,69 @@ clms = [0 800];
 clim(clms)
 colormap('turbo')
 title('Modified Colorscale')
+
+%% SPATIALLY-VARYING PSF
+
+% Compare with and without spatially-varing PSF
+
+% Get smaller FOV and smaller exp time
+rend.camera.f = 0.2;
+rend.camera.tExp = 5e-4;
+
+% Switch-off aberrations
+rend.camera.noise.psf.flag = false;
+rend.camera.noise.aberration.flag = false;
+
+% Remove direct gridding effects
+rend.setting.reconstruction.granularity = 1;
+rend.setting.gridding.sigma = 0.3;
+
+rend = rend.rendering();
+imgNoPsf = rend.img;
+
+%% PSF
+psfFolder = fullfile(abram_home(), 'inputs', 'psf', 'lumiocam');
+
+psfFile = @(x,y) fullfile(psfFolder, sprintf( ...
+    ['LUMIO-Cam_PSFkernel_wl_450.0000nm_bxoh_%s_byoh_%s_' ...
+     'fp_VIS_samp_2.166666um_relative.txt'], x, y));
+
+kernelFilenames = {...
+    psfFile('m0.0262','m0.0262'), psfFile('p0.0000','m0.0262'), psfFile('p0.0262','m0.0262'); ...
+    psfFile('m0.0262','p0.0000'), psfFile('p0.0000','p0.0000'), psfFile('p0.0262','p0.0000'); ...
+    psfFile('m0.0262','p0.0262'), psfFile('p0.0000','p0.0262'), psfFile('p0.0262','p0.0262') ...
+};
+
+rend.camera.noise.psf.flag = true;
+rend.camera.noise.psf.kernel = kernelFilenames;
+
+rend = rend.rendering();
+imgPsf = rend.img;
+
+%%
+figure()
+subplot(2,2,1)
+imagesc(imgNoPsf)
+axis image
+colormap('turbo')
+subplot(2,2,2)
+imagesc(imgNoPsf)
+axis image
+xlim(850+ [0 70])
+ylim(360 + [0 70])
+colormap('turbo')
+
+subplot(2,2,3)
+imagesc(imgPsf)
+axis image
+colormap('turbo')
+subplot(2,2,4)
+imagesc(imgPsf)
+axis image
+xlim(850+ [0 70])
+ylim(360 + [0 70])
+colormap('turbo')
+
+%%
+figure()
+imagesc(imabsdiff(imgPsf, imgNoPsf))

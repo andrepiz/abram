@@ -74,7 +74,7 @@ for ix = 1:length(spectrum_interp)
 end
 
 % Padding and sorting
-[lambda_interp, data_hwhm_interp] = padSpectrum(lambda_eff, data_spectral_interp, lambda_full, data_outspectrum);
+[lambda_interp, data_hwhm_interp] = padSpectrum(lambda_eff', data_spectral_interp', min(spectrum_ref.lambda_min), max(spectrum_ref.lambda_max), data_outspectrum);
 
 % Interpolate each spectral value scaled by that spectrum integral on the
 % new reference spectrum and multiply it for the reference value

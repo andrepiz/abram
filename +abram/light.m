@@ -18,7 +18,7 @@ classdef light < abram.CRenderInput
 
             if nargin == 0
                 % Missing inputs
-                warning('light:io','Initializing Sun as default light')
+                warning('light:io','Initializing Sun-like black body as default light')
                 inputs.light = [];
             else
                 % Load inputs

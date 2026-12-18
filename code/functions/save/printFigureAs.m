@@ -143,7 +143,7 @@ else
                 end
 
             case {'pdf','PDF'}
-                exportgraphics(fh, file_with_ext, "ContentType","vector")
+                exportgraphics(fh, file_with_ext, "ContentType","vector")   
         end
 
     end

@@ -42,6 +42,7 @@ classdef render
         bodyPxCenter
         conicMat
         conicVec
+        conicMask
     end
 
     properties (Hidden)
@@ -266,15 +267,38 @@ classdef render
         end
 
         function res = get.conicMat(obj)
-            % Return the conic as a vector     
-            res = sphere2conicMat([0;0;0], obj.scene.pos_body2cam_CSF, obj.scene.dcm_CSF2CAM, obj.camera.K, obj.body.radius);
+            % Return the conic as a matrix     
+            if length(obj.body.radius) == 1
+                res = sphere2conicMat([0;0;0], obj.scene.pos_body2cam_CSF, obj.scene.dcm_CSF2CAM, obj.camera.K, obj.body.radius);
+            else
+                res = ellipsoid2conicMat([0;0;0], obj.scene.pos_body2cam_CSF, obj.scene.dcm_CSF2CAM, obj.camera.K, obj.body.radius);
+            end
         end
 
         function res = get.conicVec(obj)
             % Return the conic as a vector             
             res = conicMat2conicVec(obj.conicMat);
         end
-
+        
+        function res = get.conicMask(obj)
+            % Return the conic as a boolean mask
+        
+            [X, Y] = meshgrid(1:obj.camera.res_px(1), 1:obj.camera.res_px(2));
+            conic = obj.conicVec;
+            A = conic(1);
+            B = conic(2);
+            C = conic(3);
+            D = conic(4);
+            E = conic(5);
+            F = conic(6);
+            conicValue = A*X.^2 + ...
+                         B*X.*Y + ...
+                         C*Y.^2 + ...
+                         D*X + ...
+                         E*Y + F;
+            res = conicValue <= 0;
+        end
+        
         function res = get.Feff(obj)
             % Effective radiant flux density used for HIL optical facility
             res = obj.ecr * obj.camera.ecr2Feff;
@@ -521,7 +545,7 @@ classdef render
             end
             if ~exist("radius_reference","var")
                 % Find reference radius
-                Afrontal = ellipsoidFrontalArea(objCopy.body.radius, objCopy.scene.dcm_CSF2IAU*objCopy.scene.dir_body2cam_CSF);
+                Afrontal = ellipsoidFrontalArea(objCopy.body.radius, objCopy.scene.dir_body2cam_IAU);
                 Rref = sqrt(Afrontal/pi);
             else
                 Rref = radius_reference;
@@ -530,8 +554,8 @@ classdef render
             % Find distance such that the body spans 1 px
             range = max(opr2range(1, Rref, obj.camera.f, obj.camera.muPixel),[],'all');
 
-            % Render object at zero phase angle, far range and along
-            % boresight, but keeping same position in body-fixed frame.
+            % Render object at far range, along boresight and at zero phase angle, 
+            % setting the light position at the observer position.
             objCopy.scene.d_body2cam = range;
             objCopy.scene.pos_body2light_IAU = objCopy.scene.pos_body2cam_IAU;
             objCopy.scene.rpy_CAMI2CAM = [0; 0; 0];
@@ -540,8 +564,10 @@ classdef render
             objCopy.setting.discretization.method = 'fixed';
             objCopy.setting.discretization.np = number_points;    % to not undersampling too much
             objCopy.setting.reconstruction.granularity = 1;    % not needed
-            objCopy.setting.saving.filename = [];    
-            objCopy = objCopy.rendering();
+
+            % Rendering without processing image
+            objCopy = objCopy.getParPool(); objCopy = objCopy.loadMaps(); objCopy = objCopy.setSpectrum();
+            objCopy = objCopy.sampleSectors(); objCopy = objCopy.coeffCloud(); objCopy = objCopy.directGridding(); 
 
             % Geometric albedo definition: ratio of intensity scattered
             % back to the source by the sphere to the one that would
@@ -605,6 +631,60 @@ classdef render
            end
         end
 
+        function [ee, pattern] = ensquaredEnergy(obj)
+           % Find the ensquared energy in a pixel, defined 
+           % as the percentage of total signal collected in the central pixel 
+           % of a collimated spot beam with respect to the total signal
+           objCopy = obj;
+
+           warning off
+           objCopy.body = abram.body(); % unit albedo sphere
+           warning on
+           
+           % Setting a well-exposed collimated light beam
+           objCopy.camera.uv_upperLeftPixel = [0, 0];
+           objCopy.scene.rpy_CAMI2CAM = [0; 0; 0];
+           objCopy.scene.d_body2cam = opr2range(0.01, objCopy.body.radius, objCopy.camera.f, mean(objCopy.camera.muPixel));
+
+           % Turn off all the noises other than the aberration
+           objCopy.camera.noise.blooming.flag = false;
+           objCopy.camera.noise.readout.flag = false;
+           objCopy.camera.noise.prnu.flag = false;
+           objCopy.camera.noise.dark.flag = false;
+           objCopy.camera.noise.shot.flag = false;
+
+           objCopy = objCopy.rendering(); 
+           objCopy.camera.tExp = 0.99*objCopy.optimalExposureTime;
+           objCopy = objCopy.rendering(); 
+           
+           pattern = objCopy.ec(objCopy.ec>0);
+           pattern = reshape(pattern/max(pattern), sqrt(numel(pattern)), sqrt(numel(pattern)));      
+           ee = max(pattern(:))/sum(pattern(:));
+           
+           %figure(), imagesc(mat), colorbar()
+        end
+
+        function res = snr(obj, ec_signal, ec_noise)
+            % Compute the image SNR, considering signal and/or noise inputs.
+            % If only ec_signal is provided, the obj.ec matrix will be considered
+            % as noise (denominator). If only ec_noise is provided, the obj.ec matrix will
+            % be considered as signal (numerator). 
+
+            if ~exist("ec_signal", "var")
+                ec_signal = obj.ec;
+            elseif isempty(ec_signal)
+                ec_signal = obj.ec;
+            end
+            if ~exist("ec_noise", "var")
+                ec_noise = obj.ec;
+            elseif isempty(ec_noise)
+                ec_noise = obj.ec;
+            end
+
+            res = 20*log10(ec_signal./ec_noise);
+            res(isinf(res)) = nan;
+        end
+
         %% I/O
         function to_yml(obj, filename_yml, format)
             % Create an inputs file in yml format using different
@@ -621,23 +701,59 @@ classdef render
         end
 
         %% VISUALIZE
-        function fh = postpro(obj)
-            % Visualize the rendered image
+        function fh = postpro(obj, fh, flag_display_original, flag_zoom_and_center)
+            % Visualize the rendered image and optionally zoom on the
+            % target location
             if isempty(obj.img)
                 error('Please first render the image by calling the rendering method.')
             end
-            fh = figure();
-            grid on, hold on
-            imshow(obj.img)
-            colormap('gray')
-            colorbar
+
+            if ~exist('flag_display_original','var')
+                flag_display_original = false;
+            end
+            if ~exist('flag_zoom_and_center','var')
+                flag_zoom_and_center = false;
+            end
+            
+            flag_create_figure = true;
+            if exist('fh','var')
+                flag_create_figure = false;
+                if ~isa(fh,'matlab.ui.Figure')
+                    if isempty(fh)
+                        flag_create_figure = true;
+                    else
+                        error('abram:render','Please input a figure handle.')
+                    end
+                end
+            end
+            if flag_create_figure
+                fh = figure('name','ABRAM Image');
+                hold on
+                xlabel('u [px]')
+                ylabel('v [px]')
+                xlim([0 obj.camera.res_px(1)]) 
+                ylim([0 obj.camera.res_px(2)])   
+                cb = colorbar;
+                cb.Label.String = ['DN_{',num2str(obj.setting.saving.depth),'}'];
+                imagesc(obj.img)
+                set(gca(), 'YDir','reverse')
+                axis image
+                colormap('gray')
+            else
+                imagesc(obj.img, 'Parent', fh.CurrentAxes)
+                if flag_display_original
+                    set(fh, 'color', 'w','Units','pixels','Position', [0 0 obj.camera.res_px(1) obj.camera.res_px(2)]);
+                    axis(gca(),'off')
+                    colorbar(gca(), 'off')
+                    set(gca(),'units','normalized','Position', [0 0 1 1],'Color','k','XColor','none','YColor','none','Box','off');  % Fill entire figure
+                end
+            end
             clim([0, 2^obj.setting.saving.depth-1])
-            xlabel('u [px]')
-            ylabel('v [px]')
-            title([num2str(obj.setting.saving.depth),'-bit Image [DN]']);
-            pbaspect([1, 1, 10])
-            xlim([0 obj.camera.res_px(1)]) 
-            ylim([0 obj.camera.res_px(2)])
+            
+            if flag_zoom_and_center
+                xlim(max(0, min(obj.camera.res_px(1), obj.bodyPxCenter(1) + (max(2, obj.bodyPxSize(1))*[-1 1]))))
+                ylim(max(0, min(obj.camera.res_px(2), obj.bodyPxCenter(2) + (max(2, obj.bodyPxSize(2))*[-1 1]))))
+            end
         end
 
         function [active, infov, observable, lit] = postpro_visibility(obj)

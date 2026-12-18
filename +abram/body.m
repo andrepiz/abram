@@ -41,7 +41,7 @@ classdef body < abram.CRenderInput
                 warning('body:io','Initializing unit-radius unit-albedo lambertian sphere as default body')
                 inputs.body.radius = 1;
                 inputs.body.albedo = 1;
-                inputs.body.radiometry = [];
+                inputs.body.radiometry.model = 'lambert';
             else
                 % Load inputs
                 switch class(in)
@@ -57,7 +57,7 @@ classdef body < abram.CRenderInput
                             warning('body:io','Initializing unit-radius unit-albedo lambertian sphere as default body')
                             inputs.body.radius = 1;
                             inputs.body.albedo = 1;
-                            inputs.body.radiometry = [];
+                            inputs.body.radiometry.model = 'lambert';
                         end
                     otherwise 
                         error('body:io','Plase provide input as either a YML filepath or a MATLAB struct')
@@ -66,7 +66,7 @@ classdef body < abram.CRenderInput
 
             % Add missing fields
             inputs.body = add_missing_field(inputs.body, 'maps');
-            inputs.body.maps = add_missing_field(inputs.body.maps, {'albedo','displacement','normal','horizon','radiance'});
+            inputs.body.maps = add_missing_field(inputs.body.maps, {'albedo','displacement','normal','horizon','radiance','mipmap'});
 
             % Assign properties
             obj.radius       = extract_struct(inputs.body, 'radius');
@@ -192,6 +192,9 @@ classdef body < abram.CRenderInput
                 switch obj.radiometry.type
                     case 'moon'
                         hapkeParams = getMedianHapkeParamsAtSpectrum(spectrum, 'moon', 'linear', 'nearest', false);
+                        if ~strcmp(obj.radiometry.model,'hapke') || ~strcmp(obj.albedo_type,'ssa')
+                            warning('The radiometry type "moon" was selected. The reflection model will be overwritten to "hapke" and the albedo type to "ssa".')
+                        end
                         obj.radiometry.model = 'hapke';
                         obj.albedo = hapkeParams(1);
                         obj.radiometry.parameters = hapkeParams(2:end); % exlude SSA

@@ -1,12 +1,11 @@
 body:
   radius: 1737400.0
-  albedo: 0.45
   maps:
     albedo: {filename: moon/apollo_metric/AMCAM_075084E1500NA_22k_cleaned_pizzetti2025.tif, depth: 8.0, limits: [[1.308996938995747, 1.466076571675237], [0, 0.261799387799149]]}                       # Albedo map
     displacement: {filename: moon/SLDEM2015_512_00N_30N_045_090.JP2, depth: 1, scale: 0.5, limits: [[0.785398163397448, 1.570796326794897], [0, 0.523598775598299]]}  # Displacement map (BW = -+)
     normal: {filename: moon/SLDEM2015_64_00N_30N_045_090_NBM_pizzetti2025.tif, depth: 32.0, frame: body, limits: [[0.785398163397448, 1.570796326794897], [0, 0.523598775598299]]}        # Normal map (RGB = XYZ)
     horizon: {filename: moon/SLDEM2015_64_00N_30N_045_090_HM_pizzetti2025.tif, depth: 1, limits: [[0.785398163397448, 1.570796326794897], [0, 0.523598775598299]]}                     # Horizon map (BW = 0-1)
-  radiometry: {model: hapke, parameters: [0.25, 0.3, 0, 1, 2.2, 0.07, 0.4129, 0]}           # Hapke reflection (Ideal for the Moon) [b_HG, c_HG, B0_CBOE, h_CBOE, B0_SHOE, h_SHOE, roughness, filling_factor]
+  radiometry: {model: hapke, type: moon}
 camera:
   exposure_time: 10E-4
   focal_length: 0.010

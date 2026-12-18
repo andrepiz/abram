@@ -13,8 +13,8 @@ elseif abs(dot(dir_body2light_IAU, dir_body2cam_IAU) + 1) < numTol
 else
     [q_IAU2CSF, dcm_IAU2CSF, ixs_flip] = csf(dir_body2light_IAU, dir_body2cam_IAU);
     dir_body2cam_CSF = rotframe(dir_body2cam_IAU, q_IAU2CSF);
-    phase_angle = abs(atan2(dir_body2cam_CSF(2), dir_body2cam_CSF(1)));
-    phase_angle(ixs_flip) = -phase_angle;
+    phase_angle = abs(atan2(dir_body2cam_CSF(2, :), dir_body2cam_CSF(1, :)));
+    phase_angle(ixs_flip) = -phase_angle(ixs_flip);
 end
 
 end

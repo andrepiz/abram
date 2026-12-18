@@ -12,7 +12,7 @@ if ~exist('method_interp','var')
     method_interp = 'linear';
 end
 if ~exist('method_extrap','var')
-    method_extrap = 'linear';
+    method_extrap = 'nearest';
 end
 if ~exist('flag_plot','var')
     flag_plot = false;

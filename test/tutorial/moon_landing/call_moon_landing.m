@@ -10,10 +10,10 @@ h0 = rend.altitude;
 d0 = rend.scene.d_body2cam;
 R0 = rend.bodyRadiusAtNadir;
 
-rend.setting.saving.filename = 'results\moon_landing';
 rend.setting.saving.filename = [];
 rend.setting.discretization.accuracy = 'medium';
-rend.setting.discretization.accuracy = 1; % debug to test a new trajectory
+%rend.setting.discretization.accuracy = 1; % debug to test a new trajectory
+rend.setting.general.verbose = true;
 
 nPlot = 30; 
 d_body2cam_waypts = R0 + 1e3*[1500 800 400 200 100 60 30 10 1 0.1 0.015];
@@ -23,17 +23,18 @@ rpy_CAMI2CAM_waypts = [0.1 0.2   0.4  0.65  0.95 1.1  1.2 1.35 1.48 1.55 1.6; ..
 d_body2cam_vec = interp1(linspace(0, 1, length(d_body2cam_waypts)), d_body2cam_waypts, linspace(0, 1, nPlot));
 rpy_CAMI2CAM_vec = interp1(linspace(0, 1, length(d_body2cam_waypts)), rpy_CAMI2CAM_waypts', linspace(0, 1, nPlot))';
 
-rend.camera.res_px = [1366 768]; % cinematic
+% rend.camera.res_px = [1366 768]; % cinematic
 
 idxPlot = 1:nPlot;
-idxPlot = 18:nPlot;
-idxPlot = 18; 
+% idxPlot = 18:nPlot;
+% idxPlot = 18; 
 
 lonMin = nan;
 lonMax = nan;
 latMin = nan;
 latMax = nan;
 
+%%
 fh1 = figure();
 axIm = gca();
 im = imshow(digital2digital(rend.img, rend.setting.saving.depth, 8),'Parent',axIm);

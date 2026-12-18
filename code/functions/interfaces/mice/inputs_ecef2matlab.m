@@ -30,8 +30,8 @@ posSpice_ECI = extract_position_bodies_kernel(time_UTC, {'SUN',spice_body_identi
 q_ECI2IAU = extract_orientation_bodies_kernel(time_UTC, {spice_body_identifier}, metakernel_filepath);
 
 % Extract directions
-posLight_ECI = posSpice_ECI(1:3, :);
-posBody_ECI = posSpice_ECI(4:6, :); 
+posLight_ECI = posSpice_ECI(1:3, :, 1);
+posBody_ECI = posSpice_ECI(1:3, :, 2); 
 pos_body2light_ECI = posLight_ECI - posBody_ECI;
 pos_body2cam_ECI = posCamera_ECI - posBody_ECI;
 dir_body2light_ECI = vecnormalize(pos_body2light_ECI);

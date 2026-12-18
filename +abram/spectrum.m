@@ -17,6 +17,10 @@ classdef spectrum
         function obj = spectrum(in)
             %SPECTRUM Construct an instance of this class
         
+            if nargin == 0
+                in = struct();
+            end
+            
             hasMin = isfield(in,'lambda_min');
             hasMid = isfield(in,'lambda_mid');
             hasMax = isfield(in,'lambda_max');
